@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: scrimmate-db
+    environment:
+      POSTGRES_DB: scrimmate
+      POSTGRES_USER: scrimmate
+      POSTGRES_PASSWORD: scrimmate
+    ports:
+      - "5432:5432"
+    volumes:
+      - scrimmate-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scrimmate -d scrimmate"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: scrimmate-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/scrimmate
+      SPRING_DATASOURCE_USERNAME: scrimmate
+      SPRING_DATASOURCE_PASSWORD: scrimmate
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-dev-only-secret-change-me-in-production-min-32-bytes}
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
+    ports:
+      - "8080:8080"
+
+volumes:
+  scrimmate-db-data:
