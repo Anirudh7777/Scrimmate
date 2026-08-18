@@ -11,6 +11,19 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Split the heavy, rarely-changing libraries out of the app bundle so
+        // a code change doesn't invalidate the user's cached copy of Leaflet.
+        manualChunks: {
+          'vendor-map': ['leaflet', 'react-leaflet'],
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-data': ['@tanstack/react-query', 'react-hook-form', 'zod'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

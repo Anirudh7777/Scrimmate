@@ -2,6 +2,9 @@ export type SkillLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED'
 export type EventSkillLevel = SkillLevel | 'ALL_WELCOME'
 export type SportStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'MERGED'
 export type SportCategory = 'RACQUET' | 'TEAM_BALL' | 'BAT_AND_BALL' | 'OTHER'
+export type EventStatus = 'OPEN' | 'FULL' | 'CANCELLED' | 'COMPLETED'
+export type GroundStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type ParticipantStatus = 'JOINED' | 'WAITLISTED' | 'LEFT' | 'REMOVED'
 
 export interface SportFormat {
   id: number
@@ -52,6 +55,109 @@ export interface PendingSport {
   submittedByName: string | null
   createdAt: string
   possibleDuplicates: SimilarSport[]
+}
+
+export interface GroundSportEntry {
+  sportId: number
+  sportName: string | null
+  courtCount: number | null
+  surfaceType: string | null
+  indoor: boolean | null
+  notes: string | null
+}
+
+export interface Ground {
+  id: number
+  name: string
+  description: string | null
+  addressLine: string | null
+  city: string | null
+  region: string | null
+  country: string | null
+  latitude: number
+  longitude: number
+  distanceMetres: number | null
+  hasLighting: boolean
+  hasParking: boolean
+  hasRestrooms: boolean
+  hasWater: boolean
+  isFree: boolean
+  costNote: string | null
+  openingHours: string | null
+  photoUrls: string[]
+  status: GroundStatus
+  submittedByUserId: number | null
+  rejectionReason: string | null
+  sports: GroundSportEntry[]
+}
+
+export interface NearbyGround {
+  id: number
+  name: string
+  distanceMetres: number
+}
+
+export interface SubmitGroundResult {
+  ground: Ground
+  message: string
+  possibleDuplicates: NearbyGround[]
+}
+
+export interface PendingGround {
+  ground: Ground
+  submittedByName: string | null
+  submittedAt: string
+  possibleDuplicates: NearbyGround[]
+}
+
+export interface Participant {
+  userId: number
+  displayName: string
+  avatarUrl: string | null
+  status: ParticipantStatus
+  position: number | null
+  joinedAt: string
+  isHost: boolean
+}
+
+export interface SportEvent {
+  id: number
+  title: string
+  sportId: number
+  sportName: string | null
+  sportFormatId: number | null
+  formatName: string | null
+  groundId: number
+  groundName: string | null
+  groundCity: string | null
+  groundLatitude: number
+  groundLongitude: number
+  distanceMetres: number | null
+  hostUserId: number
+  hostName: string
+  startsAt: string
+  endsAt: string
+  capacity: number
+  minPlayers: number
+  joinedCount: number
+  waitlistCount: number
+  spotsLeft: number
+  skillLevel: EventSkillLevel
+  costPerHead: string
+  currency: string
+  notes: string | null
+  status: EventStatus
+  cancelledReason: string | null
+  myStatus: 'HOST' | ParticipantStatus | null
+  isHost: boolean
+  participants: Participant[]
+}
+
+export interface JoinResult {
+  status: 'JOINED' | 'WAITLISTED'
+  waitlistPosition: number | null
+  message: string
+  event: SportEvent
 }
 
 export interface User {

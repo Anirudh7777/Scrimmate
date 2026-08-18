@@ -18,7 +18,9 @@ Badminton · Cricket · Football · Basketball · Tennis · Pickleball — and w
 | Player | `demo@scrimmate.app` | `demo1234` |
 | **Admin** | `admin@scrimmate.app` | `admin1234` |
 
-Use the admin account — the **moderation queue** is the most interesting screen in the app, and it ships pre-loaded with three submissions that each exercise a different reviewer action: one clean approval, one fuzzy duplicate to merge, and one to reject.
+Use the admin account — the **moderation queue** is the most interesting screen in the app. It ships pre-loaded with four submissions that each exercise a different reviewer action: a clean approval (Volleyball), a fuzzy text duplicate to merge ("Foot Ball", scored 58% against Football by `pg_trgm`), junk to reject (Competitive Napping), and a ground placed 35m from an approved one so the **spatial** duplicate warning fires too.
+
+The app also seeds **12 real Bay Area venues and 20 games** across all six sports over the next two weeks — including one deliberately full, so you can see the waitlist path without setting it up yourself.
 
 ---
 
@@ -60,7 +62,14 @@ Two people tap "Join" on the last slot of a 10-person game at the same instant. 
 - **ORM** — a `@Version` column as an optimistic backstop.
 - **Database** — `UNIQUE (event_id, user_id) WHERE status IN ('JOINED','WAITLISTED')`, which makes a double-join impossible even if the service layer is wrong.
 
-> Status: schema and constraints are in place (verified — the DB rejects a double-join). The service layer and its 50-concurrent-request test land in Phase 4.
+**Verified, not asserted.** `EventJoinConcurrencyTest` fires 50 simultaneous joins at a 10-person game behind a `CountDownLatch` and asserts exactly 10 confirmed, 40 waitlisted in a clean 1..40 sequence. The same scenario run directly against Postgres:
+
+```
+        With SELECT ... FOR UPDATE:  10 JOINED, 41 WAITLISTED  ✅ exactly at capacity
+   Naive app-layer read-then-write:  30 JOINED                 ❌ overfilled by 20
+```
+
+Leaving promotes the next person off the waitlist in the same transaction and renumbers the queue, so a freed slot never sits empty while people are queued for it.
 
 ### 4. The waiver is versioned
 
@@ -79,7 +88,7 @@ Storing "user accepted the waiver" as a boolean is the common mistake: the momen
 | Frontend | React 18, TypeScript, Vite, Tailwind | Vite over CRA — CRA is deprecated |
 | Data fetching | TanStack Query | — |
 | Forms | React Hook Form + Zod | One schema for validation and types |
-| Maps *(Phase 5)* | Leaflet + OpenStreetMap | Free, no API key, no billing surprise mid-demo |
+| Maps | Leaflet + OpenStreetMap | Free, no API key, no billing surprise mid-demo |
 | API docs | springdoc-openapi | Live Swagger UI on the deployed URL |
 | Testing | JUnit 5, Testcontainers | Integration tests against real Postgres + PostGIS |
 
@@ -115,17 +124,19 @@ cd frontend && npm install && npm run dev
 
 ---
 
-## Project status
+## What works
 
-| Phase | Status |
-|---|---|
-| 0 — Schema, migrations, Docker, CI | ✅ Done |
-| 1 — Auth + versioned waiver | ✅ Done |
-| 2 — Sports catalog + dedup + moderation | ✅ Done |
-| 3 — Grounds: submit, geocode, approve | 🚧 Schema ready, service layer next |
-| 4 — Events: create, join, waitlist, concurrency | 🚧 Schema ready |
-| 5 — Location feed + Leaflet map | ⬜ Not started |
-| 6 — Polish, seed data, deploy, demo video | ⬜ Not started |
+Everything below is built and usable end to end:
+
+- **Accounts** — register with an explicit waiver acceptance, sign in, rotating refresh tokens
+- **Sports** — six seeded with formats and aliases; anyone can propose a new one, which resolves silently if it's a known variant
+- **Grounds** — submit with a draggable map pin, PostGIS duplicate check, moderator approval, browse by distance on a list or map
+- **Events** — host a game with sport → format → capacity auto-fill, browse a location feed with sport/format/skill filters, join, take a waitlist place when full, leave (which promotes the next person automatically), host edit/cancel/remove-player
+- **My games** — what you're hosting, what you've joined, past games
+- **Admin** — two moderation queues (sports and grounds), each with computed duplicate warnings, plus the merge action
+- **Scheduled job** — completes finished games, auto-cancels ones that never hit their minimum player count
+
+Still open: in-app chat, email/push notifications, photo upload for grounds, no-show tracking, and sport-specific rating scales. See [PROJECT_PLAN.md](PROJECT_PLAN.md).
 
 ---
 
