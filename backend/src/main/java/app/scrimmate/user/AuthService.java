@@ -133,8 +133,7 @@ public class AuthService {
         // 3. Brand new account. The waiver still has to be accepted explicitly
         //    — signing in with Google is not consent to a liability waiver.
         if (req.acceptedWaiverVersion() == null || req.acceptedWaiverVersion() != currentWaiver) {
-            throw ApiException.waiverRequired(
-                    "Accept the current waiver (version " + currentWaiver + ") to finish signing up");
+            throw ApiException.waiverRequired(currentWaiver);
         }
 
         User user = new User();
