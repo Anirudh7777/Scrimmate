@@ -17,7 +17,13 @@ public final class EventDtos {
             String status,
             Integer position,
             Instant joinedAt,
-            boolean isHost
+            boolean isHost,
+            /**
+             * Shown so you can see who you're actually turning up to play
+             * with. Visible rather than hidden because a trust signal nobody
+             * can see does no work.
+             */
+            int reliabilityScore
     ) {}
 
     public record EventResponse(
@@ -109,4 +115,26 @@ public final class EventDtos {
     ) {}
 
     public record RemoveParticipantRequest(@NotNull Long userId, @Size(max = 300) String reason) {}
+
+    // --- Attendance & reliability --------------------------------------
+
+    public record AttendanceEntry(
+            @NotNull Long userId,
+            @Pattern(regexp = "ATTENDED|NO_SHOW|EXCUSED",
+                     message = "Mark someone attended, a no-show, or excused")
+            String attendance
+    ) {}
+
+    public record MarkAttendanceRequest(
+            @NotEmpty @jakarta.validation.Valid List<AttendanceEntry> entries
+    ) {}
+
+    public record AttendanceRow(
+            Long userId,
+            String displayName,
+            String avatarUrl,
+            String attendance,
+            int reliabilityScore,
+            boolean isHost
+    ) {}
 }

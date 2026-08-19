@@ -12,6 +12,8 @@ import { GroundsPage } from '@/pages/GroundsPage'
 import { SubmitGroundPage } from '@/pages/SubmitGroundPage'
 import { MyGamesPage } from '@/pages/MyGamesPage'
 import { AdminPage } from '@/pages/AdminPage'
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage'
+import { ReliabilityPage } from '@/pages/ReliabilityPage'
 import { useAuth } from '@/hooks/useAuth'
 
 function RequireAuth({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
@@ -30,6 +32,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="verify" element={<VerifyEmailPage />} />
 
         <Route path="events" element={<EventsPage />} />
         <Route
@@ -53,6 +56,15 @@ export function App() {
         />
 
         <Route path="sports" element={<SportsPage />} />
+
+        <Route
+          path="reliability"
+          element={
+            <RequireAuth>
+              <ReliabilityPage />
+            </RequireAuth>
+          }
+        />
 
         <Route
           path="my-games"

@@ -111,6 +111,24 @@ public class EventController {
         return eventService.leave(id, principal.getUserId());
     }
 
+    @GetMapping("/{id}/attendance")
+    @Operation(summary = "The host's attendance sheet for a finished game")
+    public List<AttendanceRow> attendanceSheet(@PathVariable Long id,
+                                                @AuthenticationPrincipal AppUserPrincipal principal) {
+        return eventService.attendanceSheet(id, principal.getUserId());
+    }
+
+    @PostMapping("/{id}/attendance")
+    @Operation(summary = "Record who turned up",
+               description = "Host only, and only after kick-off. Anyone left unmarked is "
+                           + "excused rather than penalised — a forgetful host must not be "
+                           + "able to damage someone's score by omission.")
+    public EventResponse markAttendance(@PathVariable Long id,
+                                         @Valid @RequestBody MarkAttendanceRequest request,
+                                         @AuthenticationPrincipal AppUserPrincipal principal) {
+        return eventService.markAttendance(id, request.entries(), principal.getUserId());
+    }
+
     @PostMapping("/{id}/remove-participant")
     @Operation(summary = "Host removes a participant")
     public EventResponse removeParticipant(

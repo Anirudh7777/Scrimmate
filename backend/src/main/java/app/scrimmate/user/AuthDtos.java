@@ -62,7 +62,12 @@ public final class AuthDtos {
             String homeCity,
             Integer waiverVersionAccepted,
             Instant waiverAcceptedAt,
-            boolean waiverUpToDate
+            boolean waiverUpToDate,
+            boolean emailVerified,
+            String authProvider,
+            int reliabilityScore,
+            String reliabilityBand,
+            int gamesAttended
     ) {
         public static UserResponse from(User u, int currentWaiverVersion) {
             return new UserResponse(
@@ -74,8 +79,45 @@ public final class AuthDtos {
                     u.getHomeCity(),
                     u.getWaiverVersionAccepted(),
                     u.getWaiverAcceptedAt(),
-                    u.hasAcceptedWaiver(currentWaiverVersion)
+                    u.hasAcceptedWaiver(currentWaiverVersion),
+                    // A Google account's address is already proven, so it
+                    // counts as verified without a second confirmation step.
+                    u.isEmailVerified() || u.isGoogleAccount(),
+                    u.getAuthProvider().name(),
+                    u.getReliabilityScore(),
+                    app.scrimmate.reliability.ReliabilityService.band(u.getReliabilityScore()),
+                    u.getGamesAttended()
             );
         }
     }
+
+    /** Sign in with a Google ID token obtained by the browser. */
+    public record GoogleSignInRequest(
+            @NotBlank String idToken,
+            /*
+             * Only consulted when this Google identity has no local account
+             * yet. An existing user has already accepted the waiver, and
+             * silently re-accepting on their behalf would defeat the point of
+             * recording who accepted what and when.
+             */
+            Integer acceptedWaiverVersion
+    ) {}
+
+    /** What the login page needs to decide whether to draw the Google button. */
+    public record AuthConfigResponse(
+            boolean googleEnabled,
+            String googleClientId,
+            boolean devMailMode,
+            int currentWaiverVersion
+    ) {}
+
+    public record VerificationStatusResponse(
+            boolean verified,
+            String message,
+            /**
+             * Populated only when mail is being logged rather than sent, so the
+             * dev flow doesn't require an inbox. Never set in production.
+             */
+            String devVerificationLink
+    ) {}
 }

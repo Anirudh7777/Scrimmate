@@ -113,4 +113,12 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Modifying
     @Query("UPDATE Event e SET e.status = :status WHERE e.id = :id")
     void updateStatus(@Param("id") Long id, @Param("status") Event.Status status);
+
+    /**
+     * Finished games whose attendance window has closed without the host
+     * marking anyone. Their participants get excused, never penalised.
+     */
+    @Query("SELECT e FROM Event e WHERE e.attendanceMarked = false "
+         + "AND e.status <> 'CANCELLED' AND e.endsAt < :cutoff")
+    List<Event> findAwaitingAttendanceClose(@Param("cutoff") Instant cutoff);
 }

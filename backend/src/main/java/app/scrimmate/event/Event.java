@@ -13,6 +13,16 @@ public class Event {
 
     public enum SkillLevel { BEGINNER, INTERMEDIATE, ADVANCED, ALL_WELCOME }
 
+    /**
+     * How this event's waitlist is ordered.
+     *
+     * <p>{@link #RELIABILITY} suits a competitive game where a no-show ruins
+     * the match. {@link #FIRST_COME} suits a beginners' session, where ranking
+     * newcomers below regulars is the opposite of the point. The host decides,
+     * because only the host knows which kind of game they're running.
+     */
+    public enum PriorityMode { RELIABILITY, FIRST_COME }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -63,6 +73,19 @@ public class Event {
 
     @Column(name = "cancelled_reason", columnDefinition = "text")
     private String cancelledReason;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "priority_mode", nullable = false, length = 20)
+    private PriorityMode priorityMode = PriorityMode.RELIABILITY;
+
+    @Column(name = "attendance_marked", nullable = false)
+    private boolean attendanceMarked = false;
+
+    public PriorityMode getPriorityMode() { return priorityMode; }
+    public void setPriorityMode(PriorityMode m) { this.priorityMode = m; }
+
+    public boolean isAttendanceMarked() { return attendanceMarked; }
+    public void setAttendanceMarked(boolean v) { this.attendanceMarked = v; }
 
     /**
      * Optimistic-lock backstop. The join path takes a pessimistic row lock, so

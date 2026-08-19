@@ -214,7 +214,7 @@ public class GroundService {
     // Mapping
     // ------------------------------------------------------------------
 
-    static Point point(double lat, double lng) {
+    public static Point point(double lat, double lng) {
         // NOTE the order: PostGIS/JTS take (x, y) = (longitude, latitude).
         // Swapping these is the single most common bug in geo code.
         Point p = GEO_FACTORY.createPoint(new Coordinate(lng, lat));
@@ -282,7 +282,7 @@ public class GroundService {
                 sports);
     }
 
-    static double round1(double v) {
+    public static double round1(double v) {
         return Math.round(v * 10.0) / 10.0;
     }
 

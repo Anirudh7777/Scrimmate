@@ -46,6 +46,9 @@ public class EventService {
     private final SportFormatRepository formatRepo;
     private final SportService sportService;
     private final UserRepository userRepo;
+    private final app.scrimmate.config.AppProperties props;
+    private final app.scrimmate.auth.VerificationService verificationService;
+    private final app.scrimmate.reliability.ReliabilityService reliabilityService;
 
     public EventService(EventRepository eventRepo,
                         EventParticipantRepository participantRepo,
@@ -55,7 +58,13 @@ public class EventService {
                         SportRepository sportRepo,
                         SportFormatRepository formatRepo,
                         SportService sportService,
-                        UserRepository userRepo) {
+                        UserRepository userRepo,
+                        app.scrimmate.config.AppProperties props,
+                        app.scrimmate.auth.VerificationService verificationService,
+                        app.scrimmate.reliability.ReliabilityService reliabilityService) {
+        this.props = props;
+        this.verificationService = verificationService;
+        this.reliabilityService = reliabilityService;
         this.eventRepo = eventRepo;
         this.participantRepo = participantRepo;
         this.groundRepo = groundRepo;
@@ -100,6 +109,11 @@ public class EventService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public JoinResult join(Long eventId, Long userId) {
+        // Verification is checked before the lock: no point serialising on a
+        // row for a request that was never going to be allowed.
+        verificationService.requireVerified(
+                userRepo.findById(userId).orElseThrow(() -> ApiException.notFound("User")));
+
         // Acquire the row lock FIRST. Every read after this line is stable.
         Event event = eventRepo.findByIdForUpdate(eventId)
                 .orElseThrow(() -> ApiException.notFound("Event"));
@@ -148,23 +162,35 @@ public class EventService {
                     toResponse(event, userId, null));
         }
 
-        int position = participantRepo.maxWaitlistPosition(eventId) + 1;
         participant.setStatus(EventParticipant.Status.WAITLISTED);
-        participant.setPosition(position);
+        participant.setPosition(participantRepo.maxWaitlistPosition(eventId) + 1);
         participant.setJoinedAt(Instant.now());
         participant.setLeftAt(null);
+        participant.setAttendance(EventParticipant.Attendance.PENDING);
         participantRepo.save(participant);
+        participantRepo.flush();
 
         if (event.getStatus() != Event.Status.FULL) {
             event.setStatus(Event.Status.FULL);
             eventRepo.save(event);
         }
 
+        // Re-rank now that this person is in the queue — on a RELIABILITY
+        // event they may not belong at the end of it.
+        renumberWaitlist(event);
+        int position = participantRepo.findActiveFor(eventId, userId)
+                .map(EventParticipant::getPosition).orElse(1);
+
         log.info("User {} WAITLISTED for event {} at position {}", userId, eventId, position);
 
-        return new JoinResult("WAITLISTED", position,
-                "This game is full — you're number " + position + " on the waitlist. "
-              + "We'll move you up automatically if someone drops out.",
+        String message = "This game is full — you're number " + position + " on the waitlist. "
+                + "We'll move you up automatically if someone drops out.";
+        if (event.getPriorityMode() == Event.PriorityMode.RELIABILITY) {
+            message += " This host ranks the waitlist by reliability, so turning up to"
+                    + " games you join moves you up faster.";
+        }
+
+        return new JoinResult("WAITLISTED", position, message,
                 toResponse(event, userId, null));
     }
 
@@ -191,16 +217,146 @@ public class EventService {
         participant.setStatus(EventParticipant.Status.LEFT);
         participant.setPosition(null);
         participant.setLeftAt(Instant.now());
+
+        /*
+         * Only a confirmed player can waste a slot, so only a confirmed player
+         * can incur a late-cancellation penalty. Dropping off a waitlist costs
+         * nothing — there was no slot to release.
+         */
+        if (freedConfirmedSlot) {
+            EventParticipant.Attendance outcome =
+                    reliabilityService.classifyCancellation(event, Instant.now());
+            participant.setAttendance(outcome);
+            reliabilityService.recordAttendance(userId, outcome);
+        } else {
+            participant.setAttendance(EventParticipant.Attendance.EXCUSED);
+        }
+
         participantRepo.save(participant);
         // Flush so the promoted player does not collide with the row we just released.
         participantRepo.flush();
 
         if (freedConfirmedSlot) {
             promoteFromWaitlist(event);
+        } else {
+            renumberWaitlist(event);
         }
 
         recomputeStatus(event);
         return toResponse(event, userId, null);
+    }
+
+    // ==================================================================
+    // Attendance
+    // ==================================================================
+
+    /**
+     * The host records who actually turned up.
+     *
+     * <p>This is the only input to the reliability score, which makes the
+     * design of it consequential. Two decisions worth defending:
+     *
+     * <ul>
+     *   <li><b>Only the host can mark, and only after kick-off.</b> Self-report
+     *       is trivially gameable; marking early is meaningless.</li>
+     *   <li><b>Anyone left unmarked is excused, never penalised.</b> A host who
+     *       forgets, or who has a grudge and quietly marks nobody, must not be
+     *       able to damage anyone's score by omission. Silence is neutral.</li>
+     * </ul>
+     *
+     * <p>Marking is idempotent per participant but re-marking someone whose
+     * outcome already counted would double-count them, so a row that has
+     * already been resolved is skipped rather than overwritten.
+     */
+    @Transactional
+    public EventResponse markAttendance(Long eventId, List<AttendanceEntry> entries, Long hostId) {
+        Event event = eventRepo.findById(eventId)
+                .orElseThrow(() -> ApiException.notFound("Event"));
+        requireHost(event, hostId);
+
+        if (event.getStartsAt().isAfter(Instant.now())) {
+            throw ApiException.badRequest(
+                    "You can record attendance once the game has started.");
+        }
+        if (event.getStatus() == Event.Status.CANCELLED) {
+            throw ApiException.badRequest(
+                    "This game was cancelled — nobody's score is affected.");
+        }
+
+        Map<Long, String> requested = entries.stream()
+                .collect(Collectors.toMap(AttendanceEntry::userId, AttendanceEntry::attendance,
+                        (a, b) -> b));
+
+        int recorded = 0;
+        for (EventParticipant p : participantRepo.findConfirmedForAttendance(eventId)) {
+            String want = requested.get(p.getUserId());
+            if (want == null) {
+                continue;
+            }
+            if (p.getAttendance() != EventParticipant.Attendance.PENDING) {
+                // Already counted once. Changing it would double-count.
+                continue;
+            }
+
+            EventParticipant.Attendance outcome;
+            try {
+                outcome = EventParticipant.Attendance.valueOf(want);
+            } catch (IllegalArgumentException e) {
+                throw ApiException.badRequest("Unknown attendance value: " + want);
+            }
+            if (outcome != EventParticipant.Attendance.ATTENDED
+                    && outcome != EventParticipant.Attendance.NO_SHOW
+                    && outcome != EventParticipant.Attendance.EXCUSED) {
+                throw ApiException.badRequest(
+                        "A host can only mark someone attended, a no-show, or excused.");
+            }
+
+            p.setAttendance(outcome);
+            p.setAttendanceMarkedAt(Instant.now());
+            p.setAttendanceMarkedBy(hostId);
+            participantRepo.save(p);
+
+            // The host is not scored on their own game — they cannot no-show
+            // an event they are running, and self-marking would be circular.
+            if (!p.getUserId().equals(event.getHostUserId())) {
+                reliabilityService.recordAttendance(p.getUserId(), outcome);
+            }
+            recorded++;
+        }
+
+        event.setAttendanceMarked(true);
+        eventRepo.save(event);
+
+        log.info("Host {} recorded attendance for {} player(s) in event {}",
+                hostId, recorded, eventId);
+
+        return toResponse(event, hostId, null);
+    }
+
+    /** The host's attendance sheet: confirmed players and what's been marked. */
+    @Transactional(readOnly = true)
+    public List<AttendanceRow> attendanceSheet(Long eventId, Long hostId) {
+        Event event = eventRepo.findById(eventId)
+                .orElseThrow(() -> ApiException.notFound("Event"));
+        requireHost(event, hostId);
+
+        List<EventParticipant> confirmed = participantRepo.findConfirmedForAttendance(eventId);
+        Map<Long, User> users = userRepo.findAllById(
+                        confirmed.stream().map(EventParticipant::getUserId).toList()).stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
+
+        return confirmed.stream()
+                .map(p -> {
+                    User u = users.get(p.getUserId());
+                    return new AttendanceRow(
+                            p.getUserId(),
+                            u == null ? "Player" : u.getDisplayName(),
+                            u == null ? null : u.getAvatarUrl(),
+                            p.getAttendance().name(),
+                            u == null ? 80 : u.getReliabilityScore(),
+                            p.getUserId().equals(event.getHostUserId()));
+                })
+                .toList();
     }
 
     /** Host removes someone (no-shows, bad behaviour). Also promotes. */
@@ -238,31 +394,72 @@ public class EventService {
         return toResponse(event, requestingUserId, null);
     }
 
-    /** Promotes the next waitlisted player and closes the gap behind them. */
+    /**
+     * Promotes whoever is genuinely first in line and renumbers the rest.
+     *
+     * <p>"First in line" is not the same as "joined earliest". On a
+     * RELIABILITY event the order is by effective priority — reliability score
+     * plus a bonus for time already spent waiting — computed in SQL so it
+     * reflects the scores as they are right now, not as they were when the
+     * person joined. Someone who no-showed twice last week genuinely should
+     * drop below the regular who joined after them.
+     *
+     * <p>On a FIRST_COME event it really is arrival order, because for a
+     * beginners' session ranking newcomers below regulars is exactly backwards.
+     */
     private void promoteFromWaitlist(Event event) {
-        Optional<EventParticipant> next = participantRepo.findNextWaitlisted(event.getId());
-        if (next.isEmpty()) {
+        List<EventParticipant> queue = orderedWaitlist(event);
+        if (queue.isEmpty()) {
             return;
         }
-        EventParticipant promoted = next.get();
+
+        EventParticipant promoted = queue.get(0);
         promoted.setStatus(EventParticipant.Status.JOINED);
         promoted.setPosition(null);
         participantRepo.save(promoted);
 
-        // Renumber everyone still waiting so positions stay 1..n with no holes.
-        List<EventParticipant> remaining = participantRepo.findActive(event.getId()).stream()
-                .filter(p -> p.getStatus() == EventParticipant.Status.WAITLISTED)
-                .sorted(Comparator.comparing(EventParticipant::getPosition,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
+        // Renumber the rest so displayed positions stay 1..n with no holes.
         int pos = 1;
-        for (EventParticipant p : remaining) {
+        for (EventParticipant p : queue.subList(1, queue.size())) {
             p.setPosition(pos++);
             participantRepo.save(p);
         }
 
-        log.info("Promoted user {} from waitlist into event {}",
-                promoted.getUserId(), event.getId());
+        log.info("Promoted user {} into event {} ({} mode)",
+                promoted.getUserId(), event.getId(), event.getPriorityMode());
+    }
+
+    /** The waitlist in the order this event actually promotes from. */
+    private List<EventParticipant> orderedWaitlist(Event event) {
+        if (event.getPriorityMode() == Event.PriorityMode.FIRST_COME) {
+            return participantRepo.findWaitlistByArrival(event.getId());
+        }
+        return participantRepo.findWaitlistByPriority(
+                event.getId(),
+                props.waitlist().agingPointsPerHour(),
+                props.waitlist().agingMaxPoints());
+    }
+
+    /**
+     * Recomputes displayed waitlist positions.
+     *
+     * <p>Worth being honest about a limitation: on a RELIABILITY event the
+     * aging bonus grows continuously, so a stored position is a snapshot that
+     * drifts between writes. Promotion always recomputes from live data and is
+     * therefore correct; the stored number is a display convenience that is
+     * refreshed whenever the list changes. Recomputing it on every read would
+     * mean a write on every page load, which is a bad trade for a number that
+     * is approximate by nature.
+     */
+    private void renumberWaitlist(Event event) {
+        int pos = 1;
+        for (EventParticipant p : orderedWaitlist(event)) {
+            if (!Integer.valueOf(pos).equals(p.getPosition())) {
+                p.setPosition(pos);
+                participantRepo.save(p);
+            }
+            pos++;
+        }
     }
 
     /** Keeps OPEN/FULL consistent with the actual confirmed count. */
@@ -583,7 +780,8 @@ public class EventService {
                                 p.getStatus().name(),
                                 p.getPosition(),
                                 p.getJoinedAt(),
-                                p.getUserId().equals(e.getHostUserId()));
+                                p.getUserId().equals(e.getHostUserId()),
+                                u == null ? 80 : u.getReliabilityScore());
                     })
                     .sorted(Comparator.comparing(ParticipantResponse::isHost).reversed())
                     .toList();

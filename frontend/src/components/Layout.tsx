@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
+import { VerificationBanner } from './VerificationBanner'
 
 const NAV = [
   { to: '/events', label: 'Games' },
@@ -45,6 +46,11 @@ export function Layout() {
             {user && (
               <NavLink to="/my-games" className={linkClass}>
                 My games
+              </NavLink>
+            )}
+            {user && (
+              <NavLink to="/reliability" className={linkClass}>
+                My record
               </NavLink>
             )}
             {isAdmin && (
@@ -92,6 +98,11 @@ export function Layout() {
                   My games
                 </NavLink>
               )}
+              {user && (
+                <NavLink to="/reliability" onClick={() => setMenuOpen(false)} className={linkClass}>
+                  My record
+                </NavLink>
+              )}
               {isAdmin && (
                 <NavLink to="/admin" onClick={() => setMenuOpen(false)} className={linkClass}>
                   Admin
@@ -112,6 +123,7 @@ export function Layout() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+        <VerificationBanner />
         <Outlet />
       </main>
 

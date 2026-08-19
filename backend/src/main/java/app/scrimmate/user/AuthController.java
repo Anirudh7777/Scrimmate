@@ -45,6 +45,37 @@ public class AuthController {
         return authService.login(request);
     }
 
+    @GetMapping("/config")
+    @Operation(summary = "What sign-in methods this server offers",
+               description = "Lets the login page decide whether to draw the Google button "
+                           + "rather than hardcoding it and showing a button that can't work.")
+    public AuthConfigResponse config() {
+        return authService.authConfig();
+    }
+
+    @PostMapping("/google")
+    @Operation(summary = "Sign in with a Google ID token",
+               description = "Links to an existing account by Google's immutable 'sub' claim, "
+                           + "falling back to the Google-verified email address. A brand-new "
+                           + "account must still accept the waiver explicitly.")
+    public TokenResponse google(@Valid @RequestBody GoogleSignInRequest request,
+                                 HttpServletRequest httpRequest) {
+        return authService.signInWithGoogle(request, WaiverController.clientIp(httpRequest));
+    }
+
+    @GetMapping("/verify")
+    @Operation(summary = "Confirm an email address using the token from the link")
+    public VerificationStatusResponse verify(@RequestParam String token) {
+        return authService.verifyEmail(token);
+    }
+
+    @PostMapping("/resend-verification")
+    @Operation(summary = "Send a fresh confirmation link")
+    public VerificationStatusResponse resendVerification(
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        return authService.resendVerification(principal.getUserId());
+    }
+
     @PostMapping("/refresh")
     @Operation(summary = "Exchange a refresh token for a new token pair (rotating)")
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {

@@ -7,6 +7,8 @@ import { ApiRequestError } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { MapView } from '@/components/MapView'
 import { distanceLabel } from '@/components/EventCard'
+import { AttendanceSheet } from '@/components/AttendanceSheet'
+import { ReliabilityBadge } from '@/components/ReliabilityBadge'
 
 export function EventDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -159,6 +161,17 @@ export function EventDetailPage() {
             </dd>
           </div>
           <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-400">Waitlist</dt>
+            <dd className="mt-0.5 font-medium">
+              {event.priorityMode === 'RELIABILITY' ? 'By reliability' : 'First come, first served'}
+              <span className="block text-xs font-normal text-slate-400">
+                {event.priorityMode === 'RELIABILITY'
+                  ? 'Players who turn up get priority'
+                  : 'Ordered purely by when you joined'}
+              </span>
+            </dd>
+          </div>
+          <div>
             <dt className="text-xs uppercase tracking-wide text-slate-400">Cost</dt>
             <dd className="mt-0.5 font-medium">
               {Number(event.costPerHead) > 0
@@ -246,12 +259,34 @@ export function EventDetailPage() {
         )}
 
         {event.myStatus === 'WAITLISTED' && (
-          <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            You&rsquo;re on the waitlist. If someone drops out you&rsquo;ll be moved into the game
-            automatically — no need to check back.
-          </p>
+          <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <p>
+              You&rsquo;re on the waitlist. If someone drops out you&rsquo;ll be moved into the
+              game automatically — no need to check back.
+            </p>
+            {event.priorityMode === 'RELIABILITY' ? (
+              <p className="mt-2 text-xs">
+                This host orders the waitlist by <strong>reliability</strong>, not arrival time.
+                Turning up to games you join moves you up — and the longer you wait here, the
+                more priority you build regardless.{' '}
+                <Link to="/reliability" className="font-semibold underline">
+                  See your record
+                </Link>
+              </p>
+            ) : (
+              <p className="mt-2 text-xs">
+                This host uses <strong>first come, first served</strong> — your place depends
+                only on when you joined.
+              </p>
+            )}
+          </div>
         )}
       </div>
+
+      {/* Attendance only makes sense once the game has actually started. */}
+      {event.isHost && !cancelled && new Date(event.startsAt) < new Date() && (
+        <AttendanceSheet eventId={eventId} />
+      )}
 
       {/* --- Players --- */}
       <div className="card">
@@ -266,6 +301,7 @@ export function EventDetailPage() {
                   {p.displayName.charAt(0).toUpperCase()}
                 </span>
                 <span className="text-sm">{p.displayName}</span>
+                <ReliabilityBadge score={p.reliabilityScore} />
                 {p.isHost && (
                   <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800">
                     Host

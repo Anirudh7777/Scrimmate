@@ -136,7 +136,64 @@ Everything below is built and usable end to end:
 - **Admin** — two moderation queues (sports and grounds), each with computed duplicate warnings, plus the merge action
 - **Scheduled job** — completes finished games, auto-cancels ones that never hit their minimum player count
 
-Still open: in-app chat, email/push notifications, photo upload for grounds, no-show tracking, and sport-specific rating scales. See [PROJECT_PLAN.md](PROJECT_PLAN.md).
+- **Account verification** — email confirmation gates joining and hosting (not browsing); Google sign-in when a client ID is configured
+- **Reliability score** — hosts record who turned up, and that record decides waitlist priority
+
+Still open: in-app chat, push notifications, photo upload for grounds, and sport-specific rating scales. See [PROJECT_PLAN.md](PROJECT_PLAN.md).
+
+---
+
+## Trust: verification and the reliability score
+
+Two separate problems, deliberately solved separately.
+
+**Verification proves an address is reachable.** Email confirmation stops typos and casual throwaways; a disposable-inbox service defeats it in seconds. It's hygiene, not identity, and it's treated as such — it gates joining and hosting, never browsing, because someone arriving from a link should be able to look around before being asked for anything. Google sign-in skips it entirely, since Google already proved the address.
+
+With no SMTP configured the app prints verification links to the console rather than failing. That matters: a clone where nobody can sign up looks broken, and requiring mail credentials to evaluate the project is a bad trade.
+
+**The reliability score is what actually changes behaviour.** A verified account with a visible track record is one people don't want to burn.
+
+```
+score = (attended + 4 × 0.80) / (commitments + 4)
+```
+
+A Bayesian estimate, not a percentage — and the difference is the whole point. Raw `attended/committed` is badly behaved at low sample sizes:
+
+| Record | Raw % | This model |
+|---|---|---|
+| Brand new | — | **80** |
+| 1 of 1 | 100% | **84** |
+| 47 of 50 | 94% | **93** |
+| 0 of 1 (one no-show) | 0% | **64** |
+| 20 attended, 1 no-show | 95% | **93** |
+
+A raw percentage ranks the 1-for-1 player *above* the 47-of-50 veteran, which is both wrong and, in a system that decides who gets a game, unfair. It also puts a new account with one no-show at zero — effectively unrecoverable. Here that's 64, back above 80 after four games.
+
+**Only no-shows and late cancellations count against you.** Cancelling more than 12 hours out is free, deliberately: the point of a waitlist is that a freed slot gets refilled, and penalising all cancellation teaches people to stay silently signed up for games they know they'll miss. Punish wasting a slot, not releasing one.
+
+**Nobody is penalised by silence.** If a host never records attendance, everyone is excused after 48 hours. A forgetful or vindictive host must not be able to damage scores by omission.
+
+### Waitlist priority, and why it ages
+
+Hosts choose per event: `RELIABILITY` or `FIRST_COME`. Ranking a beginners' session by reliability would put newcomers behind regulars, which is exactly backwards.
+
+On a RELIABILITY event, ordering by score alone has an obvious failure mode — a middling player sits behind every regular forever and never gets the games that would let them rebuild. That's starvation, and it's solved the way priority schedulers solve it: waiting time accrues priority.
+
+```
+effective = reliability + min(hours_waited × 0.5, 25)
+```
+
+Verified against Postgres:
+
+```
+Bob   64, no-showed, joined 3h earlier   →  65.5
+Alice 84, attended,  joined 1h ago       →  84.5   ← promoted
+                                                     (FIRST_COME would promote Bob)
+
+After Bob waits 60h:  Bob 89.0  >  Alice 84.5      ← no starvation
+```
+
+The cap matters. Without it, waiting long enough would beat any score and the whole thing would quietly collapse back into a queue.
 
 ---
 

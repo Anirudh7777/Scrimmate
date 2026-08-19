@@ -9,12 +9,18 @@ import {
 } from 'react'
 import { authApi } from '@/api/endpoints'
 import { tokenStore } from '@/api/client'
-import type { TokenResponse, User } from '@/types/api'
+import type { AuthConfig, TokenResponse, User } from '@/types/api'
 
 interface AuthContextValue {
   user: User | null
   loading: boolean
   isAdmin: boolean
+  /**
+   * What this server offers — whether Google sign-in is configured, and
+   * whether mail is being logged rather than sent. Fetched once and shared, so
+   * the login page and the verification banner agree.
+   */
+  authConfig: AuthConfig | null
   signIn: (email: string, password: string) => Promise<void>
   signUp: (input: {
     email: string
@@ -24,6 +30,7 @@ interface AuthContextValue {
     acceptedWaiverVersion: number
     confirmedAdult: boolean
   }) => Promise<void>
+  signInWithGoogle: (idToken: string, acceptedWaiverVersion?: number) => Promise<void>
   signOut: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -33,6 +40,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
 
   const applyTokens = useCallback((res: TokenResponse) => {
     tokenStore.set(res)
@@ -58,6 +66,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshUser().finally(() => setLoading(false))
   }, [refreshUser])
 
+  // Server capabilities. A failure here is non-fatal — the app falls back to
+  // email/password only rather than refusing to render.
+  useEffect(() => {
+    authApi.config().then(setAuthConfig).catch(() => setAuthConfig(null))
+  }, [])
+
   const signIn = useCallback(
     async (email: string, password: string) => {
       applyTokens(await authApi.login({ email, password }))
@@ -68,6 +82,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback<AuthContextValue['signUp']>(
     async (input) => {
       applyTokens(await authApi.register(input))
+    },
+    [applyTokens],
+  )
+
+  const signInWithGoogle = useCallback(
+    async (idToken: string, acceptedWaiverVersion?: number) => {
+      applyTokens(await authApi.google({ idToken, acceptedWaiverVersion }))
     },
     [applyTokens],
   )
@@ -87,12 +108,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       isAdmin: user?.role === 'ADMIN',
+      authConfig,
       signIn,
       signUp,
+      signInWithGoogle,
       signOut,
       refreshUser,
     }),
-    [user, loading, signIn, signUp, signOut, refreshUser],
+    [user, loading, authConfig, signIn, signUp, signInWithGoogle, signOut, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -98,6 +98,16 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!--
+          Email verification. Only actually used when spring.mail.host is set;
+          with no SMTP configured, LoggingMailer prints the link to the console
+          so the flow works on a fresh clone with zero setup.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

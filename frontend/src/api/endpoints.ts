@@ -1,5 +1,7 @@
 import { api } from './client'
 import type {
+  AttendanceRow,
+  AuthConfig,
   Ground,
   JoinResult,
   PendingGround,
@@ -8,9 +10,12 @@ import type {
   SportEvent,
   SportFormat,
   SubmitGroundResult,
+  Reliability,
+  ScoringRules,
   SubmitSportResult,
   TokenResponse,
   User,
+  VerificationStatus,
   Waiver,
 } from '@/types/api'
 
@@ -38,6 +43,26 @@ export const authApi = {
 
   me: () => api.get<User>('/api/auth/me'),
   logout: () => api.post<void>('/api/auth/logout'),
+
+  /** Which sign-in methods this server actually offers. */
+  config: () => api.get<AuthConfig>('/api/auth/config', { skipAuth: true }),
+
+  google: (body: { idToken: string; acceptedWaiverVersion?: number }) =>
+    api.post<TokenResponse>('/api/auth/google', body, { skipAuth: true }),
+
+  verifyEmail: (token: string) =>
+    api.get<VerificationStatus>(`/api/auth/verify?token=${encodeURIComponent(token)}`, {
+      skipAuth: true,
+    }),
+
+  resendVerification: () =>
+    api.post<VerificationStatus>('/api/auth/resend-verification'),
+}
+
+export const reliabilityApi = {
+  me: () => api.get<Reliability>('/api/reliability/me'),
+  recalculate: () => api.post<Reliability>('/api/reliability/me/recalculate'),
+  rules: () => api.get<ScoringRules>('/api/reliability/rules'),
 }
 
 export const waiverApi = {
@@ -98,6 +123,11 @@ export const eventsApi = {
   leave: (id: number) => api.delete<SportEvent>(`/api/events/${id}/leave`),
   removeParticipant: (id: number, userId: number, reason?: string) =>
     api.post<SportEvent>(`/api/events/${id}/remove-participant`, { userId, reason }),
+
+  attendanceSheet: (id: number) => api.get<AttendanceRow[]>(`/api/events/${id}/attendance`),
+
+  markAttendance: (id: number, entries: { userId: number; attendance: string }[]) =>
+    api.post<SportEvent>(`/api/events/${id}/attendance`, { entries }),
 }
 
 export const adminApi = {

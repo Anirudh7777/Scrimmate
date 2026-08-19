@@ -34,6 +34,7 @@ export function CreateEventPage() {
   const [skillLevel, setSkillLevel] = useState('ALL_WELCOME')
   const [costPerHead, setCostPerHead] = useState('0')
   const [notes, setNotes] = useState('')
+  const [priorityMode, setPriorityMode] = useState<'RELIABILITY' | 'FIRST_COME'>('RELIABILITY')
   const [error, setError] = useState<string | null>(null)
 
   const { data: sports } = useQuery({ queryKey: ['sports'], queryFn: sportsApi.list })
@@ -98,6 +99,7 @@ export function CreateEventPage() {
         costPerHead: Number(costPerHead) || 0,
         currency: 'USD',
         notes: notes.trim() || null,
+        priorityMode,
       })
     },
     onSuccess: (event) => navigate(`/events/${event.id}`),
@@ -319,6 +321,48 @@ export function CreateEventPage() {
             />
           </div>
         </div>
+
+        <fieldset>
+          <legend className="label">If the game fills up, who gets the next spot?</legend>
+          <div className="space-y-2">
+            {(
+              [
+                [
+                  'RELIABILITY',
+                  'Players who turn up',
+                  'Ranks the waitlist by reliability. People who wait longer still climb, so nobody is stuck behind the regulars.',
+                ],
+                [
+                  'FIRST_COME',
+                  'First come, first served',
+                  'Purely arrival order. Better for beginner sessions, where ranking newcomers below regulars defeats the point.',
+                ],
+              ] as const
+            ).map(([value, label, detail]) => (
+              <label
+                key={value}
+                className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${
+                  priorityMode === value
+                    ? 'border-brand-400 bg-brand-50'
+                    : 'border-slate-200 bg-white'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="priorityMode"
+                  value={value}
+                  checked={priorityMode === value}
+                  onChange={() => setPriorityMode(value)}
+                  className="mt-0.5 h-4 w-4 text-brand-600"
+                />
+                <span>
+                  <span className="block text-sm font-medium text-slate-800">{label}</span>
+                  <span className="block text-xs text-slate-500">{detail}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         <div>
           <label htmlFor="notes" className="label">

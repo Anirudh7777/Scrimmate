@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ApiRequestError } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
+import { GoogleSignInButton } from '@/components/GoogleSignInButton'
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -25,7 +26,7 @@ const DEMO_ACCOUNTS = [
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { signIn } = useAuth()
+  const { signIn , signInWithGoogle, authConfig } = useAuth()
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
@@ -39,10 +40,25 @@ export function LoginPage() {
     setServerError(null)
     try {
       await signIn(values.email, values.password)
-      navigate('/sports')
+      navigate('/events')
     } catch (err) {
       setServerError(
         err instanceof ApiRequestError ? err.message : 'Something went wrong. Please try again.',
+      )
+    }
+  }
+
+  const onGoogle = async (idToken: string) => {
+    setServerError(null)
+    try {
+      // The waiver version is passed for the case where this Google identity
+      // has no account yet. Signing in with Google is not, by itself, consent
+      // to a liability waiver — the server still refuses without it.
+      await signInWithGoogle(idToken, authConfig?.currentWaiverVersion)
+      navigate('/events')
+    } catch (err) {
+      setServerError(
+        err instanceof ApiRequestError ? err.message : 'Google sign-in failed. Try again.',
       )
     }
   }
@@ -55,6 +71,23 @@ export function LoginPage() {
   return (
     <div className="mx-auto max-w-md">
       <h1 className="text-2xl font-bold">Sign in</h1>
+
+      {/* Rendered only when the server actually has a client ID configured,
+          so a deployment without Google never shows a button that can't work. */}
+      {authConfig?.googleEnabled && authConfig.googleClientId && (
+        <div className="mt-6 space-y-4">
+          <GoogleSignInButton
+            clientId={authConfig.googleClientId}
+            onCredential={onGoogle}
+            text="continue_with"
+          />
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs uppercase tracking-wide text-slate-400">or</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
         <div>

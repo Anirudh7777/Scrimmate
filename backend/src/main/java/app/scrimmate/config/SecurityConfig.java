@@ -79,9 +79,23 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // --- Public ---
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh").permitAll()
+                // Google sign-in carries its own credential, and a verification
+                // link is by definition clicked by someone who is not signed in.
+                .requestMatchers("/api/auth/google").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/verify", "/api/auth/config").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/waiver/current").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                 .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+
+                /*
+                 * The attendance sheet lists who is playing alongside their
+                 * reliability scores, so it must NOT fall under the public
+                 * browse rule below. Spring Security matches in declaration
+                 * order, so this has to come first — putting it after the
+                 * /api/events/** permitAll would silently make it public.
+                 */
+                .requestMatchers(HttpMethod.GET, "/api/events/*/attendance").authenticated()
+
                 // Browsing is public so a recruiter can see the app before signing up.
                 .requestMatchers(HttpMethod.GET, "/api/sports/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/grounds/**").permitAll()

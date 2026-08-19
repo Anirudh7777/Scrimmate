@@ -17,4 +17,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT COUNT(u) > 0 FROM User u WHERE LOWER(u.email) = LOWER(:email)")
     boolean existsByEmailIgnoreCase(@Param("email") String email);
+
+    Optional<User> findByVerificationToken(String verificationToken);
+
+    /**
+     * Looked up by Google's immutable {@code sub} claim, never by email — a
+     * Google account's address can change while {@code sub} cannot, so linking
+     * on email would eventually resolve to the wrong person.
+     */
+    Optional<User> findByGoogleSubject(String googleSubject);
 }

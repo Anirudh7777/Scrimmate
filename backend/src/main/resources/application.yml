@@ -52,6 +52,33 @@ app:
     # without flagging genuinely different sports.
     sport-similarity-threshold: 0.4
 
+  # Where the browser reaches the frontend. Verification links are built from
+  # this — it can't be derived from the request, because behind a proxy the
+  # request reports the proxy's host rather than the one the user typed.
+  public-web-url: ${APP_PUBLIC_WEB_URL:http://localhost:5173}
+
+  waitlist:
+    # Ranking a waitlist purely by reliability starves the people who most need
+    # games in order to rebuild their score. Time waiting earns priority too.
+    # At 0.5/hour capped at 25, a 64-scorer overtakes a fresh 84 after ~40
+    # hours: reliability decides most promotions, but nobody sits behind the
+    # regulars indefinitely.
+    aging-points-per-hour: ${APP_WAITLIST_AGING_RATE:0.5}
+    aging-max-points: ${APP_WAITLIST_AGING_CAP:25}
+
+  google:
+    # Blank by default, in which case the Google button simply doesn't render.
+    # Create a client ID at https://console.cloud.google.com/apis/credentials
+    client-id: ${APP_GOOGLE_CLIENT_ID:}
+
+  mail:
+    from: ${APP_MAIL_FROM:no-reply@scrimmate.app}
+
+# NOTE: spring.mail.host is intentionally unset. With no SMTP configured,
+# LoggingMailer prints verification links to the console, so a fresh clone can
+# complete the whole signup flow with zero setup. Set SPRING_MAIL_HOST (plus
+# username and password) to switch to real delivery.
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

@@ -10,6 +10,29 @@ public class EventParticipant {
 
     public enum Status { JOINED, WAITLISTED, LEFT, REMOVED }
 
+    /**
+     * What actually happened, as distinct from what was booked.
+     *
+     * <p>Only {@link #NO_SHOW} and {@link #LATE_CANCEL} count against a
+     * player's reliability score. {@link #EARLY_CANCEL} is free on purpose —
+     * penalising all cancellation teaches people to stay silently signed up
+     * for games they know they'll miss, which wastes the slot entirely instead
+     * of releasing it to the waitlist.
+     */
+    public enum Attendance {
+        /** Not yet resolved: the game hasn't happened, or the host hasn't marked it. */
+        PENDING,
+        ATTENDED,
+        /** Committed and didn't appear. The only heavily penalised outcome. */
+        NO_SHOW,
+        /** Withdrew inside the 12-hour window — counts as half a miss. */
+        LATE_CANCEL,
+        /** Withdrew with notice. Costs nothing. */
+        EARLY_CANCEL,
+        /** Host never marked it, or the game was cancelled. Never counts either way. */
+        EXCUSED
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,6 +59,25 @@ public class EventParticipant {
 
     @Column(name = "removed_by_host", nullable = false)
     private boolean removedByHost = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Attendance attendance = Attendance.PENDING;
+
+    @Column(name = "attendance_marked_at")
+    private Instant attendanceMarkedAt;
+
+    @Column(name = "attendance_marked_by")
+    private Long attendanceMarkedBy;
+
+    public Attendance getAttendance() { return attendance; }
+    public void setAttendance(Attendance attendance) { this.attendance = attendance; }
+
+    public Instant getAttendanceMarkedAt() { return attendanceMarkedAt; }
+    public void setAttendanceMarkedAt(Instant t) { this.attendanceMarkedAt = t; }
+
+    public Long getAttendanceMarkedBy() { return attendanceMarkedBy; }
+    public void setAttendanceMarkedBy(Long id) { this.attendanceMarkedBy = id; }
 
     public boolean isActive() {
         return status == Status.JOINED || status == Status.WAITLISTED;

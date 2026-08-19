@@ -110,6 +110,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         List<User> players = seedPlayers(waiverVersion);
         players.add(demo);
+        seedReliabilityHistories(players);
 
         List<Ground> grounds = seedGrounds(admin);
         seedEvents(grounds, players, demo);
@@ -153,6 +154,52 @@ public class DemoDataSeeder implements ApplicationRunner {
                     User.Role.USER, "Fremont", waiverVersion));
         }
         return players;
+    }
+
+    /**
+     * Gives the demo players a spread of attendance records.
+     *
+     * <p>Without this every account sits on the starting score and the
+     * waitlist ordering looks identical to first-come-first-served, which
+     * makes the whole feature invisible. The spread is deliberately realistic:
+     * mostly reliable people, a couple of flaky ones, and some newcomers with
+     * no history at all.
+     */
+    private void seedReliabilityHistories(List<User> players) {
+        // {attended, noShows, lateCancels, earlyCancels}
+        int[][] histories = {
+                {24, 0, 1, 3},   // rock solid regular
+                {18, 1, 0, 2},
+                {12, 0, 0, 1},
+                {9, 1, 1, 0},
+                {31, 2, 1, 5},   // long record, absorbs the odd miss
+                {6, 0, 0, 0},
+                {4, 2, 1, 0},    // patchy
+                {15, 0, 2, 1},
+                {2, 3, 2, 0},    // genuinely unreliable
+                {21, 1, 0, 4},
+                {0, 0, 0, 0},    // brand new
+                {7, 1, 0, 1},
+                {13, 0, 1, 2},
+                {1, 0, 0, 0},    // one game in
+                {28, 1, 2, 6},
+                {0, 1, 0, 0},    // one no-show, nothing else — recoverable
+        };
+
+        for (int i = 0; i < players.size(); i++) {
+            User player = players.get(i);
+            int[] h = histories[i % histories.length];
+
+            player.setGamesAttended(h[0]);
+            player.setGamesNoShow(h[1]);
+            player.setGamesLateCancel(h[2]);
+            player.setGamesEarlyCancel(h[3]);
+            player.setReliabilityScore(
+                    app.scrimmate.reliability.ReliabilityService.computeScore(h[0], h[1], h[2]));
+            player.setReliabilityUpdatedAt(Instant.now());
+            userRepo.save(player);
+        }
+        log.info("Seeded reliability histories for {} players", players.size());
     }
 
     // ------------------------------------------------------------------
@@ -343,6 +390,11 @@ public class DemoDataSeeder implements ApplicationRunner {
             event.setCostPerHead(BigDecimal.valueOf(spec.cost()));
             event.setCurrency("USD");
             event.setNotes(spec.notes());
+            // One beginner session runs first-come-first-served, so both
+            // waitlist policies are visible in the demo.
+            event.setPriorityMode(spec.skill().equals("BEGINNER")
+                    ? Event.PriorityMode.FIRST_COME
+                    : Event.PriorityMode.RELIABILITY);
             event.setStatus(Event.Status.OPEN);
             Event saved = eventRepo.save(event);
 

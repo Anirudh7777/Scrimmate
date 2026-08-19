@@ -118,6 +118,7 @@ export interface Participant {
   position: number | null
   joinedAt: string
   isHost: boolean
+  reliabilityScore: number
 }
 
 export interface SportEvent {
@@ -151,6 +152,8 @@ export interface SportEvent {
   myStatus: 'HOST' | ParticipantStatus | null
   isHost: boolean
   participants: Participant[]
+  priorityMode: PriorityMode
+  attendanceMarked: boolean
 }
 
 export interface JoinResult {
@@ -170,6 +173,11 @@ export interface User {
   waiverVersionAccepted: number | null
   waiverAcceptedAt: string | null
   waiverUpToDate: boolean
+  emailVerified: boolean
+  authProvider: 'PASSWORD' | 'GOOGLE'
+  reliabilityScore: number
+  reliabilityBand: string
+  gamesAttended: number
 }
 
 export interface TokenResponse {
@@ -194,3 +202,61 @@ export interface ApiError {
   path: string
   fieldErrors?: Record<string, string>
 }
+
+// --- Verification, OAuth, reliability -------------------------------------
+
+export interface AuthConfig {
+  googleEnabled: boolean
+  googleClientId: string | null
+  /** True when no SMTP is configured and links are logged instead of emailed. */
+  devMailMode: boolean
+  currentWaiverVersion: number
+}
+
+export interface VerificationStatus {
+  verified: boolean
+  message: string
+  devVerificationLink: string | null
+}
+
+export type ReliabilityBand = 'Excellent' | 'Good' | 'Mixed' | 'Poor' | 'Unreliable'
+
+export interface Reliability {
+  score: number
+  band: ReliabilityBand
+  gamesAttended: number
+  noShows: number
+  lateCancels: number
+  earlyCancels: number
+  totalCounted: number
+  explanation: string
+  updatedAt: string | null
+}
+
+export interface RuleLine {
+  action: string
+  effect: string
+  detail: string
+}
+
+export interface ScoringRules {
+  startingScore: number
+  startingScoreNote: string
+  lateCancelHours: number
+  rules: RuleLine[]
+  waitlistNote: string
+}
+
+export type AttendanceValue =
+  | 'PENDING' | 'ATTENDED' | 'NO_SHOW' | 'LATE_CANCEL' | 'EARLY_CANCEL' | 'EXCUSED'
+
+export interface AttendanceRow {
+  userId: number
+  displayName: string
+  avatarUrl: string | null
+  attendance: AttendanceValue
+  reliabilityScore: number
+  isHost: boolean
+}
+
+export type PriorityMode = 'RELIABILITY' | 'FIRST_COME'

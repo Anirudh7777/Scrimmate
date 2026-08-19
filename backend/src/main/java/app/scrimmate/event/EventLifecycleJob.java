@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -34,11 +35,48 @@ public class EventLifecycleJob {
         this.participantRepo = participantRepo;
     }
 
+    /**
+     * How long a host has to record attendance before everyone is excused.
+     *
+     * <p>This window is the difference between a reliability score people
+     * trust and one they resent. If unmarked participants defaulted to
+     * no-shows, a host who simply forgot — or who left in a huff — would
+     * silently wreck the scores of everyone who actually turned up. Silence
+     * has to mean "no information", never "guilty".
+     */
+    private static final Duration ATTENDANCE_WINDOW = Duration.ofHours(48);
+
     @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
     @Transactional
     public void run() {
         completeFinishedEvents();
         cancelUnderSubscribedEvents();
+        closeAttendanceWindows();
+    }
+
+    /**
+     * Excuses anyone still unmarked once the host's window has closed, so
+     * PENDING rows don't accumulate forever waiting on a host who never
+     * returns.
+     */
+    private void closeAttendanceWindows() {
+        Instant cutoff = Instant.now().minus(ATTENDANCE_WINDOW);
+        int excused = 0;
+
+        for (Event event : eventRepo.findAwaitingAttendanceClose(cutoff)) {
+            for (EventParticipant p : participantRepo.findPendingAttendance(event.getId())) {
+                p.setAttendance(EventParticipant.Attendance.EXCUSED);
+                participantRepo.save(p);
+                excused++;
+            }
+            event.setAttendanceMarked(true);
+            eventRepo.save(event);
+        }
+
+        if (excused > 0) {
+            log.info("Excused {} unmarked participant(s) past the {}h attendance window",
+                    excused, ATTENDANCE_WINDOW.toHours());
+        }
     }
 
     /** Anything whose end time has passed is done. */
