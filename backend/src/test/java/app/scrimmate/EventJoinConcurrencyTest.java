@@ -219,6 +219,8 @@ class EventJoinConcurrencyTest extends AbstractIntegrationTest {
         u.setPasswordHash("$2a$12$notarealhash");
         u.setDisplayName(name);
         u.setRole(User.Role.USER);
+        // Joining requires a verified email (VerificationService.requireVerified).
+        u.setEmailVerified(true);
         u.setWaiverVersionAccepted(1);
         u.setWaiverAcceptedAt(Instant.now());
         return userRepo.save(u);
