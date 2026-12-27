@@ -16,8 +16,16 @@ import org.testcontainers.utility.DockerImageName;
  * in-memory database implements faithfully. Testing against H2 here would
  * verify nothing that matters.
  *
- * <p>The container is static, so it starts once and is shared by every test
- * class that extends this.
+ * <p>Where the database comes from:
+ * <ul>
+ *   <li>If {@code SPRING_DATASOURCE_URL} is set (CI does this and provides a
+ *       {@code postgis/postgis} service container), the tests use that
+ *       database directly. No Docker-in-Docker, no dependency on the runner's
+ *       Docker API version.</li>
+ *   <li>Otherwise a PostGIS Testcontainer is started once and shared by every
+ *       test class that extends this, so {@code mvn verify} works on a laptop
+ *       with nothing but Docker installed.</li>
+ * </ul>
  */
 @SpringBootTest
 @Testcontainers
@@ -31,15 +39,24 @@ public abstract class AbstractIntegrationTest {
                     .withPassword("scrimmate")
                     .withReuse(true);
 
+    private static final boolean EXTERNAL_DB =
+            System.getenv("SPRING_DATASOURCE_URL") != null;
+
     static {
-        POSTGRES.start();
+        if (!EXTERNAL_DB) {
+            POSTGRES.start();
+        }
     }
 
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        if (!EXTERNAL_DB) {
+            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+            registry.add("spring.datasource.username", POSTGRES::getUsername);
+            registry.add("spring.datasource.password", POSTGRES::getPassword);
+        }
+        // With an external DB, Spring reads SPRING_DATASOURCE_* from the
+        // environment via application.yml, so nothing to override here.
         registry.add("app.jwt.secret",
                 () -> "test-only-secret-value-that-is-at-least-32-bytes-long");
         registry.add("app.seed-demo-data", () -> "false");
