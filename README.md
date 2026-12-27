@@ -4,8 +4,9 @@
 
 Badminton · Cricket · Football · Basketball · Tennis · Pickleball — and whatever the community adds next.
 
+[![CI](https://github.com/Anirudh7777/Scrimmate/actions/workflows/ci.yml/badge.svg)](https://github.com/Anirudh7777/Scrimmate/actions/workflows/ci.yml)
+
 <!-- Add once deployed:
-[![CI](https://github.com/YOURNAME/scrimmate/actions/workflows/ci.yml/badge.svg)](https://github.com/YOURNAME/scrimmate/actions)
 🔗 **[Live demo](https://scrimmate.vercel.app)** · 📖 **[API docs](https://scrimmate-api.onrender.com/swagger-ui.html)**
 -->
 
